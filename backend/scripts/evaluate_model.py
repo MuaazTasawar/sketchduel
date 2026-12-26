@@ -31,9 +31,9 @@ sys.path.insert(0, str(BACKEND_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np  # noqa: E402
+import train_quickdraw as tq  # noqa: E402  (reuses its download helpers; torch is not imported)
 from PIL import Image, ImageDraw  # noqa: E402
 
-import train_quickdraw as tq  # noqa: E402  (reuses its download helpers; torch is not imported)
 from app.services import ml_service as ml  # noqa: E402
 
 SIMPLIFIED_URL = "https://storage.googleapis.com/quickdraw_dataset/full/simplified/"

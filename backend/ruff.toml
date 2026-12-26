@@ -1,0 +1,9 @@
+line-length = 120
+
+[lint]
+select = ["E9", "F", "B", "I"]
+ignore = [
+    "B008", # FastAPI dependencies are declared as argument defaults
+    "B904", # raising HTTPException from an except block is the normal pattern here
+    "B905",
+]
