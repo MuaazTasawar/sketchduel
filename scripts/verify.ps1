@@ -12,12 +12,14 @@
   .\scripts\verify.ps1 -Backend     # backend only
   .\scripts\verify.ps1 -Flutter     # Flutter only
   .\scripts\verify.ps1 -Live        # also play a real match against your Supabase project
+  .\scripts\verify.ps1 -Stack       # also run the SQL tests and a full match on Docker
 #>
 [CmdletBinding()]
 param(
     [switch]$Backend,
     [switch]$Flutter,
-    [switch]$Live
+    [switch]$Live,
+    [switch]$Stack
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -95,10 +97,39 @@ if ($runBackend) {
     }
     else {
         Invoke-Step 'Backend: lint (ruff)' $backendDir {
-            & $python -m ruff check app tests scripts --select E9,F
+            & $python -m ruff check app tests scripts
         }
         Invoke-Step 'Backend: tests (pytest)' $backendDir {
             & $python -m pytest
+        }
+        if ($Stack) {
+            Invoke-Step 'Backend: SQL functions on a real Postgres' $root {
+                docker run -d --rm --name sketchduel-verify-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17-alpine | Out-Null
+                if ($global:LASTEXITCODE -ne 0) { throw 'Could not start Postgres. Is Docker running?' }
+                try {
+                    foreach ($i in 1..60) {
+                        docker exec sketchduel-verify-db pg_isready -q -h 127.0.0.1 -U postgres
+                        if ($global:LASTEXITCODE -eq 0) { break }
+                        Start-Sleep -Seconds 1
+                    }
+                    $env:TEST_DATABASE_URL = 'postgresql://postgres:test@127.0.0.1:55433/postgres'
+                    Push-Location $backendDir
+                    & $python -m pytest tests/test_migrations.py
+                    $code = $global:LASTEXITCODE
+                    Pop-Location
+                }
+                finally {
+                    Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+                    docker stop sketchduel-verify-db | Out-Null
+                }
+                $global:LASTEXITCODE = $code
+            }
+            Invoke-Step 'Docker: the whole stack starts' $root {
+                docker compose up --build -d --wait
+            }
+            Invoke-Step 'Docker: a full match' $root {
+                docker compose exec -T api python scripts/live_smoke_test.py --api http://localhost:8000
+            }
         }
         if ($Live) {
             Invoke-Step 'Backend: live match against your Supabase project' $backendDir {
@@ -118,6 +149,9 @@ if ($runFlutter) {
     else {
         Invoke-Step 'Flutter: dependencies (pub get)' $frontendDir {
             flutter pub get
+        }
+        Invoke-Step 'Flutter: formatting' $frontendDir {
+            dart format --output=none --set-exit-if-changed lib test
         }
         Invoke-Step 'Flutter: static analysis' $frontendDir {
             flutter analyze --no-pub

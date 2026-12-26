@@ -31,3 +31,6 @@ frontend/.packages
 Thumbs.db
 *.log
 .idea/
+# -- Test output --
+.coverage
+frontend/coverage/
