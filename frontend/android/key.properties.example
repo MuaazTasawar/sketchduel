@@ -1,0 +1,10 @@
+# Copy to android/key.properties and fill in. NEVER commit key.properties or the keystore.
+#
+# Create a keystore once and keep a backup: without it you cannot update the app in the store.
+#   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# storeFile is relative to the android/ folder.
+storeFile=upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=
