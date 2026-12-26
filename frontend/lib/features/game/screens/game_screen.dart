@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:sketchduel_app/core/constants/app_constants.dart';
 import 'package:sketchduel_app/core/theme/app_theme.dart';
 import 'package:sketchduel_app/core/utils/supabase_client.dart';
+import 'package:sketchduel_app/core/widgets/message_view.dart';
 import 'package:sketchduel_app/data/datasources/api_datasource.dart';
 import 'package:sketchduel_app/data/models/game_model.dart';
 import 'package:sketchduel_app/data/repositories/game_repository.dart';
@@ -283,14 +284,31 @@ class _GameScreenState extends State<GameScreen> {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _confirmLeave();
       },
-      child: Scaffold(body: SafeArea(child: _buildBody())),
+      child: Scaffold(
+        body: SafeArea(
+          // A wider canvas would not help, and on a 4K screen its picture would exceed the
+          // server's size limit.
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: _buildBody(),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildBody() {
     final room = _room;
     if (room == null) {
-      if (_loadError != null) return _buildError(_loadError!);
+      if (_loadError != null) {
+        return MessageView.error(
+          message: _loadError!,
+          onRetry: _retry,
+          onHome: () => context.go('/home'),
+        );
+      }
       return const Center(
         child: CircularProgressIndicator(color: AppTheme.primary),
       );
@@ -304,36 +322,6 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
     return _buildGame(room);
-  }
-
-  Widget _buildError(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 56,
-              color: AppTheme.secondary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(onPressed: _retry, child: const Text('Try again')),
-            TextButton(
-              onPressed: () => context.go('/home'),
-              child: const Text('Back to home'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _buildGame(GameRoom room) {

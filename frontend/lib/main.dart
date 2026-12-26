@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sketchduel_app/core/theme/app_theme.dart';
 import 'package:sketchduel_app/core/utils/supabase_client.dart';
+import 'package:sketchduel_app/core/widgets/message_view.dart';
 import 'package:sketchduel_app/data/models/game_model.dart';
 import 'package:sketchduel_app/features/auth/screens/login_screen.dart';
 import 'package:sketchduel_app/features/auth/screens/register_screen.dart';
 import 'package:sketchduel_app/features/game/screens/game_screen.dart';
 import 'package:sketchduel_app/features/game/screens/lobby_screen.dart';
 import 'package:sketchduel_app/features/game/screens/result_screen.dart';
+import 'package:sketchduel_app/features/history/screens/history_screen.dart';
 import 'package:sketchduel_app/features/home/screens/home_screen.dart';
 import 'package:sketchduel_app/features/leaderboard/screens/leaderboard_screen.dart';
 
@@ -53,6 +55,14 @@ final _router = GoRouter(
     if (isLoggedIn && onAuth) return '/home';
     return null;
   },
+  errorBuilder: (context, state) => Scaffold(
+    body: MessageView(
+      icon: Icons.explore_off_outlined,
+      message: 'There is nothing at this address.',
+      actionLabel: 'Back to home',
+      onAction: () => context.go('/home'),
+    ),
+  ),
   routes: [
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
     GoRoute(
@@ -87,6 +97,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/leaderboard',
       builder: (context, state) => const LeaderboardScreen(),
+    ),
+    GoRoute(
+      path: '/history',
+      builder: (context, state) => const HistoryScreen(),
     ),
   ],
 );

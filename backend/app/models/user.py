@@ -6,7 +6,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class UserRegister(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
     username: str = Field(min_length=3, max_length=20, pattern=r"^[A-Za-z0-9_]+$")
 
     @field_validator("username", mode="before")

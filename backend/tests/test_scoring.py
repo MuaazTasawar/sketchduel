@@ -1,4 +1,3 @@
-import asyncio
 
 import pytest
 
@@ -108,11 +107,6 @@ class TestScoreDrawing:
     def test_invalid_drawing_raises(self):
         with pytest.raises(ml.InvalidDrawingError):
             ml.score_drawing_sync("definitely not an image", "cat", 1)
-
-    def test_async_wrapper(self, monkeypatch, png):
-        monkeypatch.setattr(ml, "classify", lambda processed, prompt: ("cat", 0.5, 0.5))
-        result = asyncio.run(ml.score_drawing(png(), "cat", 5))
-        assert result["recognized_as"] == "cat"
 
     def test_mock_classifier_stays_in_range(self, png):
         for _ in range(30):

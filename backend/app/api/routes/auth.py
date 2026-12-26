@@ -2,10 +2,11 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from gotrue.errors import AuthApiError
+from postgrest.exceptions import APIError
+from supabase_auth.errors import AuthApiError, AuthWeakPasswordError
 
-from app.core.rate_limit import limit_by_ip
-from app.core.security import CurrentUser, get_current_user
+from app.core.rate_limit import limit_by_ip, limit_by_user
+from app.core.security import CurrentUser, forget_user
 from app.core.supabase import new_anon_client, supabase_admin
 from app.models.user import (
     LoginResponse,
@@ -56,7 +57,7 @@ def register(user: UserRegister):
         result = new_anon_client().auth.sign_up(
             {"email": user.email, "password": user.password}
         )
-    except AuthApiError as error:
+    except (AuthApiError, AuthWeakPasswordError) as error:
         message = _auth_message(error)
         if "already" in message.lower():
             raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered")
@@ -85,13 +86,17 @@ def register(user: UserRegister):
                 "best_score": 0.0,
             }
         ).execute()
-    except Exception:
+    except Exception as error:
         logger.exception("profile insert failed; rolling back auth user %s", new_user.id)
         try:
             supabase_admin.auth.admin.delete_user(new_user.id)
         except Exception:
             logger.exception("could not roll back auth user %s", new_user.id)
-        raise HTTPException(status.HTTP_409_CONFLICT, "Could not create the profile (username taken?)")
+        if isinstance(error, APIError) and error.code == "23505":  # lost a race for the name
+            raise HTTPException(status.HTTP_409_CONFLICT, "Username is already taken")
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Could not create the profile, please try again"
+        )
 
     confirmation_required = result.session is None
     message = "Registered successfully."
@@ -136,8 +141,21 @@ def login(user: UserLogin):
     )
 
 
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(user: CurrentUser = Depends(limit_by_user("delete_account", 5))):
+    """Delete the caller's account and profile. Finished games stay, without the caller's name."""
+    try:
+        supabase_admin.auth.admin.delete_user(user.id)
+    except Exception:
+        logger.exception("could not delete user %s", user.id)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Could not delete the account, please try again"
+        )
+    forget_user(user.id)
+
+
 @router.get("/profile/{user_id}", response_model=PublicProfile)
-def get_profile(user_id: UUID, _: CurrentUser = Depends(get_current_user)):
+def get_profile(user_id: UUID, _: CurrentUser = Depends(limit_by_user("profile", 60))):
     result = (
         supabase_admin.table("profiles")
         .select(PUBLIC_PROFILE_COLUMNS)

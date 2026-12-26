@@ -81,7 +81,7 @@ class TestRoomView:
         assert view["is_draw"] is False and view["seconds_remaining"] is None
 
     def test_draw_flag(self):
-        assert gs.room_view({**self.ROOM, "status": "finished"}, "p1", self.NOW)["is_draw"] is True
+        assert gs.room_view({**self.ROOM, "status": "finished", "player1_score": 5.0, "player2_score": 5.0}, "p1", self.NOW)["is_draw"] is True
 
     def test_seconds_remaining_counts_down(self):
         assert gs.room_view(self.ROOM, "p1", self.NOW)["seconds_remaining"] == 40.0
@@ -174,7 +174,8 @@ class TestSubmitDrawing:
         result = gs.submit_drawing(players["alice"], game_id, png())
         assert result["submitted"] is True and result["status"] == "active"
         assert result["score"] is not None and result["room"]["player2_score"] is None
-        assert db.room(game_id)["player1_score"] == result["score"]
+        assert db.scores[game_id] == {players["alice"]: result["score"]}
+        assert db.room(game_id)["player1_score"] is None  # not in the row the opponent can read
 
     def test_second_submission_finishes_the_match(self, db, players, png, monkeypatch):
         scores = iter([("cat", 0.9, 0.9), ("cat", 0.5, 0.5)])
@@ -202,7 +203,7 @@ class TestSubmitDrawing:
         first = gs.submit_drawing(players["alice"], game_id, png())
         again = gs.submit_drawing(players["alice"], game_id, png())
         assert again["submitted"] is False and again.get("score") is None
-        assert db.room(game_id)["player1_score"] == first["score"]
+        assert db.scores[game_id][players["alice"]] == first["score"]
 
     def test_submitting_after_the_match_is_over_changes_nothing(self, db, players, png):
         game_id = start_game(players)
@@ -216,7 +217,7 @@ class TestSubmitDrawing:
         with pytest.raises(gs.GameServiceError) as error:
             gs.submit_drawing(players["alice"], game_id, "not an image")
         assert error.value.code == gs.BAD_REQUEST
-        assert db.room(game_id)["player1_score"] is None
+        assert game_id not in db.scores
 
     def test_blank_canvas_scores_zero(self, db, players, png):
         game_id = start_game(players)

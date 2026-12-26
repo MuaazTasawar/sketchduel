@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Plain http:// is allowed in this build type only, to reach an API on your own network.
+         Release builds refuse it (see src/main): use an https:// API_BASE_URL there. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

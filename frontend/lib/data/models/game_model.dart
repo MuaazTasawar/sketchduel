@@ -18,10 +18,10 @@ class CreatedRoom {
   });
 
   factory CreatedRoom.fromJson(Map<String, dynamic> json) => CreatedRoom(
-        roomCode: json['room_code'] as String,
-        gameId: json['game_id'] as String,
-        prompt: json['prompt'] as String,
-      );
+    roomCode: json['room_code'] as String,
+    gameId: json['game_id'] as String,
+    prompt: json['prompt'] as String,
+  );
 }
 
 /// A game as the server shows it to one of its players.
@@ -74,28 +74,30 @@ class GameRoom {
 
   GameOutcome outcomeFor(String? userId) {
     if (!isFinished) return GameOutcome.pending;
-    if (isDraw || winnerId == null) return GameOutcome.draw;
+    if (isDraw) return GameOutcome.draw;
+    // No winner id without a draw: the winner has deleted the account since.
     return winnerId == userId ? GameOutcome.win : GameOutcome.loss;
   }
 
   factory GameRoom.fromJson(Map<String, dynamic> json) => GameRoom(
-        id: json['id'] as String,
-        roomCode: json['room_code'] as String,
-        prompt: json['prompt'] as String,
-        status: json['status'] as String,
-        player1Id: json['player1_id'] as String?,
-        player2Id: json['player2_id'] as String?,
-        player1Score: _asDouble(json['player1_score']),
-        player2Score: _asDouble(json['player2_score']),
-        winnerId: json['winner_id'] as String?,
-        isDraw: json['is_draw'] == true,
-        isPlayer1: json['is_player1'] == true,
-        secondsRemaining: _asDouble(json['seconds_remaining']),
-        timeLimitSeconds: (json['time_limit_seconds'] as num?)?.toInt() ??
-            AppConstants.drawingTimeSeconds,
-        startedAt: json['started_at'] as String?,
-        finishedAt: json['finished_at'] as String?,
-      );
+    id: json['id'] as String,
+    roomCode: json['room_code'] as String,
+    prompt: json['prompt'] as String,
+    status: json['status'] as String,
+    player1Id: json['player1_id'] as String?,
+    player2Id: json['player2_id'] as String?,
+    player1Score: _asDouble(json['player1_score']),
+    player2Score: _asDouble(json['player2_score']),
+    winnerId: json['winner_id'] as String?,
+    isDraw: json['is_draw'] == true,
+    isPlayer1: json['is_player1'] == true,
+    secondsRemaining: _asDouble(json['seconds_remaining']),
+    timeLimitSeconds:
+        (json['time_limit_seconds'] as num?)?.toInt() ??
+        AppConstants.drawingTimeSeconds,
+    startedAt: json['started_at'] as String?,
+    finishedAt: json['finished_at'] as String?,
+  );
 }
 
 /// Answer to "submit my drawing".
@@ -229,20 +231,20 @@ class HistoryEntry {
   });
 
   GameOutcome get outcome => switch (result) {
-        'win' => GameOutcome.win,
-        'loss' => GameOutcome.loss,
-        'draw' => GameOutcome.draw,
-        _ => GameOutcome.pending,
-      };
+    'win' => GameOutcome.win,
+    'loss' => GameOutcome.loss,
+    'draw' => GameOutcome.draw,
+    _ => GameOutcome.pending,
+  };
 
   factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
-        gameId: json['game_id'] as String,
-        roomCode: json['room_code'] as String,
-        prompt: json['prompt'] as String,
-        result: json['result'] as String,
-        yourScore: _asDouble(json['your_score']),
-        opponentScore: _asDouble(json['opponent_score']),
-        opponentUsername: json['opponent_username'] as String?,
-        finishedAt: json['finished_at'] as String?,
-      );
+    gameId: json['game_id'] as String,
+    roomCode: json['room_code'] as String,
+    prompt: json['prompt'] as String,
+    result: json['result'] as String,
+    yourScore: _asDouble(json['your_score']),
+    opponentScore: _asDouble(json['opponent_score']),
+    opponentUsername: json['opponent_username'] as String?,
+    finishedAt: json['finished_at'] as String?,
+  );
 }

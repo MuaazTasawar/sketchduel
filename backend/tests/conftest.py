@@ -2,8 +2,8 @@
 
 The tests never touch your real Supabase project: dummy settings are forced into the
 environment before the app is imported, and the database is replaced by FakeSupabase, a small
-in-memory stand-in that mirrors the SQL functions from migrations/002 (join_room,
-finalize_room, submit_score).
+in-memory stand-in that mirrors the SQL functions from migrations/ (join_room, submit_score,
+get_room_for_player, maintain_rooms). The real functions are tested in test_migrations.py.
 """
 import base64
 import io
@@ -21,7 +21,6 @@ os.environ.update(
         "SUPABASE_URL": "https://test-project.supabase.co",
         "SUPABASE_KEY": "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.c2ln",
         "SUPABASE_SERVICE_KEY": "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZSJ9.c2ln",
-        "SECRET_KEY": "test-secret",
         "ENVIRONMENT": "development",
         "ALLOWED_ORIGINS": "",
         "MODEL_PATH": "models/__no_such_model__.onnx",  # tests always start on the mock classifier
@@ -29,15 +28,25 @@ os.environ.update(
         "SUBMIT_GRACE_SECONDS": "5",
         "MAX_DRAWING_BYTES": "2000000",
         "RATE_LIMIT_PER_MINUTE": "30",
+        "REQUIRE_MODEL": "false",
+        "MAINTENANCE_INTERVAL_SECONDS": "0",
+        "METRICS_TOKEN": "",
+        "CLIENT_IP_HEADER": "",
+        "TRUSTED_PROXY_COUNT": "0",
+        "LOG_LEVEL": "INFO",
     }
 )
 
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from postgrest.exceptions import APIError  # noqa: E402
+from supabase_auth.errors import AuthApiError  # noqa: E402
 
+import app.api.routes.auth as auth_routes  # noqa: E402
+import app.api.routes.health as health_routes  # noqa: E402
 import app.core.security as security  # noqa: E402
 import app.services.game_service as game_service  # noqa: E402
+import app.services.maintenance as maintenance  # noqa: E402
 import app.services.ml_service as ml_service  # noqa: E402
 from app.core.rate_limit import RateLimiter  # noqa: E402
 from app.main import app  # noqa: E402
@@ -127,9 +136,12 @@ class FakeSupabase:
 
     def __init__(self) -> None:
         self.tables = {"profiles": [], "game_rooms": []}
+        self.scores = {}  # game_id -> {player_id: score}; the private game_scores table
         self.tokens = {}
         self.now = lambda: datetime.now(timezone.utc)
-        self.auth = SimpleNamespace(get_user=self._get_user)
+        self.auth = SimpleNamespace(
+            get_user=self._get_user, admin=SimpleNamespace(delete_user=self._delete_user)
+        )
 
     # ---- helpers for tests ----
     def add_user(self, name: str) -> str:
@@ -162,8 +174,16 @@ class FakeSupabase:
 
     def _get_user(self, token: str):
         if token not in self.tokens:
-            raise Exception("invalid token")
+            raise AuthApiError("invalid JWT", 403, "bad_jwt")
         return SimpleNamespace(user=SimpleNamespace(id=self.tokens[token], email="x@example.com"))
+
+    def _delete_user(self, user_id: str) -> None:
+        self.tokens = {t: u for t, u in self.tokens.items() if u != user_id}
+        self.tables["profiles"] = [p for p in self.tables["profiles"] if p["id"] != user_id]
+        for room in self.tables["game_rooms"]:
+            for column in ("player1_id", "player2_id", "winner_id"):
+                if room[column] == user_id:
+                    room[column] = None
 
     def _profile_exists(self, user_id) -> bool:
         return any(p["id"] == user_id for p in self.tables["profiles"])
@@ -203,13 +223,15 @@ class FakeSupabase:
         if room["status"] != "active":
             return deepcopy(room)
 
-        both = room["player1_score"] is not None and room["player2_score"] is not None
+        scores = self.scores.get(p_game_id, {})
+        s1, s2 = scores.get(room["player1_id"]), scores.get(room["player2_id"])
+        both = s1 is not None and s2 is not None
         started = datetime.fromisoformat(room["started_at"]) if room["started_at"] else None
         expired = started is not None and self.now() >= started + timedelta(seconds=p_limit_seconds)
         if not (both or expired):
             return deepcopy(room)
 
-        s1, s2 = room["player1_score"] or 0.0, room["player2_score"] or 0.0
+        s1, s2 = s1 or 0.0, s2 or 0.0
         winner = room["player1_id"] if s1 > s2 else room["player2_id"] if s2 > s1 else None
         room.update(player1_score=s1, player2_score=s2, winner_id=winner,
                     status="finished", finished_at=self.now().isoformat())
@@ -218,7 +240,32 @@ class FakeSupabase:
             profile["total_games"] += 1
             profile["total_wins"] += 1 if winner == pid else 0
             profile["best_score"] = max(profile["best_score"], score)
+        self.scores.pop(p_game_id, None)
         return deepcopy(room)
+
+    def _rpc_get_room_for_player(self, p_game_id, p_player_id, p_limit_seconds=65):
+        room = next((r for r in self.tables["game_rooms"] if r["id"] == p_game_id), None)
+        if room is None:
+            raise _api_error("room_not_found")
+        if p_player_id not in (room["player1_id"], room["player2_id"]):
+            raise _api_error("not_a_player")
+        view = self._rpc_finalize_room(p_game_id, p_limit_seconds)
+        if view["status"] == "active":
+            key = "player1_score" if view["player1_id"] == p_player_id else "player2_score"
+            view[key] = self.scores.get(p_game_id, {}).get(p_player_id)
+        return view
+
+    def _rpc_maintain_rooms(self, p_limit_seconds=65, p_waiting_minutes=120):
+        finished = 0
+        for room in self.tables["game_rooms"]:
+            if room["status"] == "active":
+                finished += self._rpc_finalize_room(room["id"], p_limit_seconds)["status"] == "finished"
+        cutoff = self.now() - timedelta(minutes=p_waiting_minutes)
+        keep = [r for r in self.tables["game_rooms"]
+                if r["status"] != "waiting" or datetime.fromisoformat(r["created_at"]) >= cutoff]
+        deleted = len(self.tables["game_rooms"]) - len(keep)
+        self.tables["game_rooms"] = keep
+        return [{"finished_rooms": finished, "deleted_rooms": deleted}]
 
     def _rpc_submit_score(self, p_game_id, p_player_id, p_score, p_limit_seconds=65):
         room = next((r for r in self.tables["game_rooms"] if r["id"] == p_game_id), None)
@@ -228,12 +275,9 @@ class FakeSupabase:
             raise _api_error("not_a_player")
         if room["status"] == "waiting":
             raise _api_error("room_not_active")
-        if room["status"] == "finished":
-            return deepcopy(room)
-        key = "player1_score" if room["player1_id"] == p_player_id else "player2_score"
-        if room[key] is None:
-            room[key] = p_score
-        return self._rpc_finalize_room(p_game_id, p_limit_seconds)
+        if room["status"] == "active":
+            self.scores.setdefault(p_game_id, {}).setdefault(p_player_id, p_score)
+        return self._rpc_get_room_for_player(p_game_id, p_player_id, p_limit_seconds)
 
 
 # =================================================================================================
@@ -259,7 +303,9 @@ def real_rate_limits(monkeypatch):
 def db(monkeypatch):
     fake = FakeSupabase()
     monkeypatch.setattr(game_service, "supabase_admin", fake)
-    monkeypatch.setattr(security, "supabase_admin", fake)
+    for module in (security, auth_routes, health_routes, maintenance):
+        monkeypatch.setattr(module, "supabase_admin", fake)
+    health_routes._ready_cache.update(at=float("-inf"), ok=False)
     return fake
 
 

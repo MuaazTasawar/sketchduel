@@ -5,6 +5,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sketchduel_app/core/theme/app_theme.dart';
 import 'package:sketchduel_app/core/utils/supabase_client.dart';
+import 'package:sketchduel_app/core/widgets/message_view.dart';
+import 'package:sketchduel_app/core/widgets/page_body.dart';
 import 'package:sketchduel_app/data/datasources/api_datasource.dart';
 import 'package:sketchduel_app/data/models/game_model.dart';
 import 'package:sketchduel_app/data/repositories/game_repository.dart';
@@ -86,7 +88,15 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(padding: const EdgeInsets.all(24), child: _buildBody()),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: PageBody.maxWidth),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _buildBody(),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -95,29 +105,10 @@ class _ResultScreenState extends State<ResultScreen> {
     final room = _room;
     if (room == null) {
       if (_error != null) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                size: 56,
-                color: AppTheme.secondary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(onPressed: _retry, child: const Text('Try again')),
-              TextButton(
-                onPressed: () => context.go('/home'),
-                child: const Text('Back to home'),
-              ),
-            ],
-          ),
+        return MessageView.error(
+          message: _error!,
+          onRetry: _retry,
+          onHome: () => context.go('/home'),
         );
       }
       return const Center(

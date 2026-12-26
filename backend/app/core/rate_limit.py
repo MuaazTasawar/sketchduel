@@ -51,10 +51,21 @@ class RateLimiter:
 
 
 def client_ip(request: Request) -> str:
-    """Best-effort client IP (Render puts the real address in X-Forwarded-For)."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """The client's address, using only what the configured proxy vouches for.
+
+    * CLIENT_IP_HEADER: a header the proxy always overwrites (Cloudflare: CF-Connecting-IP).
+    * TRUSTED_PROXY_COUNT: how many proxies append to X-Forwarded-For. The entry that many places
+      from the RIGHT was written by the outermost trusted proxy; everything to the left of it was
+      sent by the client and may be invented.
+    """
+    if settings.CLIENT_IP_HEADER:
+        value = request.headers.get(settings.CLIENT_IP_HEADER, "").strip()
+        if value:
+            return value
+    if settings.TRUSTED_PROXY_COUNT:
+        chain = [p.strip() for p in ",".join(request.headers.getlist("x-forwarded-for")).split(",")]
+        if len(chain) >= settings.TRUSTED_PROXY_COUNT and chain[-settings.TRUSTED_PROXY_COUNT]:
+            return chain[-settings.TRUSTED_PROXY_COUNT]
     return request.client.host if request.client else "unknown"
 
 

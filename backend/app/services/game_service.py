@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from postgrest.exceptions import APIError
 
 from app.core.config import settings
+from app.core.metrics import DRAWINGS_SCORED
 from app.core.supabase import supabase_admin
 from app.services import ml_service
 from app.services.ml_service import QUICKDRAW_CLASSES, InvalidDrawingError
@@ -102,10 +103,6 @@ def decide_winner(
     return None
 
 
-def is_participant(room: Dict[str, Any], user_id: str) -> bool:
-    return user_id in (room.get("player1_id"), room.get("player2_id"))
-
-
 def room_view(room: Dict[str, Any], user_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     """The room as one of its players may see it (opponent's score hidden until the end)."""
     now = now or utcnow()
@@ -129,7 +126,8 @@ def room_view(room: Dict[str, Any], user_id: str, now: Optional[datetime] = None
         "player1_score": score1,
         "player2_score": score2,
         "winner_id": room.get("winner_id"),
-        "is_draw": finished and room.get("winner_id") is None,
+        # From the scores: winner_id is also null once the winner has deleted the account.
+        "is_draw": finished and score1 == score2,
         "is_player1": is_player1,
         "seconds_remaining": seconds_remaining(room, now),
         "time_limit_seconds": settings.DRAWING_SECONDS,
@@ -162,16 +160,16 @@ def _translate_rpc_error(error: Exception) -> GameServiceError:
     return GameServiceError(UNAVAILABLE, "Database error, please try again")
 
 
-def _fetch_room(game_id: str) -> Optional[Dict[str, Any]]:
-    result = supabase_admin.table("game_rooms").select("*").eq("id", game_id).limit(1).execute()
-    return result.data[0] if result.data else None
+def _load_player_room(user_id: str, game_id: str) -> Dict[str, Any]:
+    """The room as this player may see it; finishes the match first if it is due.
 
-
-def _finalize(game_id: str) -> Dict[str, Any]:
-    """Finish the room if both scores are in or the deadline passed; otherwise a no-op."""
+    While the match is running the row contains only the caller's own score: the opponent's never
+    leaves the database. Non-players get 'not found' so ids can't be probed.
+    """
     try:
         result = supabase_admin.rpc(
-            "finalize_room", {"p_game_id": game_id, "p_limit_seconds": hard_limit_seconds()}
+            "get_room_for_player",
+            {"p_game_id": game_id, "p_player_id": user_id, "p_limit_seconds": hard_limit_seconds()},
         ).execute()
     except APIError as error:
         raise _translate_rpc_error(error)
@@ -181,14 +179,6 @@ def _finalize(game_id: str) -> Dict[str, Any]:
     if not data:
         raise GameServiceError(NOT_FOUND, "Game not found")
     return data
-
-
-def _load_player_room(user_id: str, game_id: str) -> Dict[str, Any]:
-    """Room row (finalised if due). Non-players get 'not found' so ids can't be probed."""
-    room = _finalize(game_id)
-    if not is_participant(room, user_id):
-        raise GameServiceError(NOT_FOUND, "Game not found")
-    return room
 
 
 # =================================================================================================
@@ -313,6 +303,10 @@ def submit_drawing(
         raise _translate_rpc_error(error)
 
     updated = result.data[0] if isinstance(result.data, list) else result.data
+    DRAWINGS_SCORED.labels(
+        "late" if late else "blank" if breakdown["blank"]
+        else "matched" if breakdown["matched"] else "missed"
+    ).inc()
     return state(breakdown, True, updated)
 
 
@@ -355,7 +349,7 @@ def get_history(user_id: str, limit: int = 20) -> List[Dict[str, Any]]:
         {
             (row["player2_id"] if row["player1_id"] == user_id else row["player1_id"])
             for row in rows
-            if row.get("player1_id") and row.get("player2_id")
+            if row.get("player1_id") and row.get("player2_id")  # null: account deleted
         }
     )
     names: Dict[str, str] = {}
@@ -367,10 +361,10 @@ def get_history(user_id: str, limit: int = 20) -> List[Dict[str, Any]]:
     for row in rows:
         mine_is_p1 = row["player1_id"] == user_id
         opponent_id = row["player2_id"] if mine_is_p1 else row["player1_id"]
-        if row.get("winner_id") is None:
-            result = "draw"
-        else:
-            result = "win" if row["winner_id"] == user_id else "loss"
+        mine = (row["player1_score"] if mine_is_p1 else row["player2_score"]) or 0.0
+        theirs = (row["player2_score"] if mine_is_p1 else row["player1_score"]) or 0.0
+        # From the scores, not winner_id: that is null once the winner has deleted the account.
+        result = "win" if mine > theirs else "loss" if theirs > mine else "draw"
         history.append(
             {
                 "game_id": row["id"],

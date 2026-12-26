@@ -1,17 +1,20 @@
-import asyncio
 import base64
 import binascii
 import io
 import json
 import logging
 import math
+import os
 import random
 import threading
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageFilter, UnidentifiedImageError
+
+from app.core.metrics import AI_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -67,13 +70,14 @@ def decode_image(base64_data: str) -> Image.Image:
         raise InvalidDrawingError("Drawing is not valid base64")
 
     try:
-        image = Image.open(io.BytesIO(raw))
+        # PNG only: that is what the app sends, and it keeps every other decoder out of reach.
+        image = Image.open(io.BytesIO(raw), formats=("PNG",))
         if image.width * image.height > MAX_INPUT_PIXELS:
             raise InvalidDrawingError("Drawing image is too large")
         image.load()
     except InvalidDrawingError:
         raise
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         raise InvalidDrawingError("Drawing is not a valid image")
     return image
 
@@ -192,9 +196,15 @@ def _load_model(path: Optional[Path] = None) -> None:
             return
 
         try:
+            # Official builds report usage to Microsoft unless this is set before the import.
+            os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
             import onnxruntime as ort
 
-            session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            # One thread per drawing: the model is tiny, and concurrent players should not fight
+            # over the CPU.
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 1
+            session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
             meta = session.get_modelmeta().custom_metadata_map or {}
             labels = QUICKDRAW_CLASSES
             if "labels" in meta:
@@ -336,6 +346,7 @@ def score_drawing_sync(
     max_time: float = 60.0,
 ) -> dict:
     """Decode, classify and score one drawing. Raises InvalidDrawingError for bad input."""
+    started = time.perf_counter()
     processed = preprocess_drawing(drawing_data)
 
     if processed is None:
@@ -354,12 +365,8 @@ def score_drawing_sync(
         result["blank"] = False
 
     result["model"] = model_info()["backend"]
+    AI_SECONDS.observe(time.perf_counter() - started)
     return result
-
-
-async def score_drawing(drawing_data: str, prompt: str, time_taken: float) -> dict:
-    """Async wrapper kept for older callers; runs the blocking work in a thread."""
-    return await asyncio.to_thread(score_drawing_sync, drawing_data, prompt, time_taken)
 
 
 def predict_drawing(drawing_data: str, prompt: str) -> dict:

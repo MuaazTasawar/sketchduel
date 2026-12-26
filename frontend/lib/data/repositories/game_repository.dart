@@ -11,8 +11,8 @@ import 'package:sketchduel_app/data/models/user_model.dart';
 /// Errors surface as [ApiException] (its message is ready to show to the player).
 class GameRepository {
   GameRepository({ApiDatasource? api})
-      : _api = api ??
-            ApiDatasource(tokenProvider: SupabaseClientHelper.accessToken);
+    : _api =
+          api ?? ApiDatasource(tokenProvider: SupabaseClientHelper.accessToken);
 
   final ApiDatasource _api;
 
@@ -49,11 +49,10 @@ class GameRepository {
     required String gameId,
     required String drawingBase64,
   }) async {
-    final data = await _api.post(
-      AppConstants.predictEndpoint,
-      {'game_id': gameId, 'drawing_data': drawingBase64},
-      timeout: const Duration(seconds: 15),
-    );
+    final data = await _api.post(AppConstants.predictEndpoint, {
+      'game_id': gameId,
+      'drawing_data': drawingBase64,
+    }, timeout: const Duration(seconds: 15));
     return LivePrediction.fromJson(data);
   }
 
@@ -67,13 +66,16 @@ class GameRepository {
         .toList();
   }
 
-  /// Raw leaderboard rows (rank, username, total_wins, total_games, win_rate, best_score).
-  Future<List<dynamic>> getLeaderboard({int limit = 20}) async {
+  Future<List<LeaderboardEntry>> getLeaderboard({int limit = 20}) async {
     final data = await _api.get(
       AppConstants.leaderboardEndpoint,
       query: {'limit': '$limit'},
     );
-    return List<dynamic>.from(data as List);
+    return (data as List)
+        .map(
+          (e) => LeaderboardEntry.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
   }
 
   Future<UserModel> getProfile(String userId) async {
