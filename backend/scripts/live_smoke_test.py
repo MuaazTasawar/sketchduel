@@ -3,9 +3,11 @@
     cd backend
     python scripts/live_smoke_test.py --check-settings     # only reads the auth settings
     python scripts/live_smoke_test.py                       # full match; cleans up after itself
+    python scripts/live_smoke_test.py --api https://...     # the same against a running API
 
 Requires backend/.env and 'Confirm email' switched OFF in the Supabase dashboard.
 """
+import argparse
 import base64
 import io
 import logging
@@ -17,7 +19,6 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
@@ -59,11 +60,19 @@ def drawing():
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def full_match():
+def full_match(api_url=None):
     from app.core.supabase import supabase_admin
-    from app.main import app
 
-    client = TestClient(app)
+    if api_url:
+        client = httpx.Client(base_url=api_url, timeout=60)
+        r = client.get("/health/ready")
+        step("API is ready", r.status_code == 200, r.text)
+    else:
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        client = TestClient(app)
     tag = secrets.token_hex(3)
     user_ids, game_ids = [], []
     try:
@@ -93,6 +102,10 @@ def full_match():
 
         r = client.post("/api/v1/game/score", json={"game_id": room["game_id"], "drawing_data": drawing()}, headers=tokens["a"])
         step("A submits -> waiting for B", r.status_code == 200 and r.json()["status"] == "active", r.text)
+        r = client.get(f"/api/v1/game/room/id/{room['game_id']}", headers=tokens["b"])
+        raw = supabase_admin.table("game_rooms").select("*").eq("id", room["game_id"]).execute().data[0]
+        step("A's score is hidden from B, in the API and in the database row",
+             r.json()["player1_score"] is None and raw["player1_score"] is None, r.text)
         r = client.post("/api/v1/game/score", json={"game_id": room["game_id"], "drawing_data": drawing()}, headers=tokens["b"])
         step("B submits -> match finished", r.status_code == 200 and r.json()["status"] == "finished", r.text)
         done = r.json()["room"]
@@ -103,6 +116,12 @@ def full_match():
         step("both players on the leaderboard", r.status_code == 200 and f"sd_{tag}_a" in names and f"sd_{tag}_b" in names, r.text)
         r = client.get("/api/v1/game/history", headers=tokens["a"])
         step("match shows in A's history", r.status_code == 200 and len(r.json()) == 1, r.text)
+
+        r = client.delete("/api/v1/auth/me", headers=tokens["a"])
+        step("A deletes the account", r.status_code == 204, r.text)
+        user_ids.pop(0)
+        r = client.get("/api/v1/game/history", headers=tokens["b"])
+        step("B keeps the match in the history", r.status_code == 200 and len(r.json()) == 1, r.text)
 
         print("\nALL LIVE CHECKS PASSED")
     finally:
@@ -117,6 +136,10 @@ def full_match():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Play one match against a real Supabase project.")
+    parser.add_argument("--check-settings", action="store_true", help="only read the auth settings")
+    parser.add_argument("--api", metavar="URL", help="test this running API instead of the code here")
+    args = parser.parse_args()
     check_settings()
-    if "--check-settings" not in sys.argv:
-        full_match()
+    if not args.check_settings:
+        full_match(args.api)

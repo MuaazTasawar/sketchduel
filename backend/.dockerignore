@@ -1,0 +1,11 @@
+# Everything stays out of the image unless it is listed here. In particular: .env
+*
+!requirements.txt
+!app
+!migrations
+!models/*.onnx
+!models/*.json
+!scripts/migrate.py
+!scripts/live_smoke_test.py
+**/__pycache__
+**/*.pyc
