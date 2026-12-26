@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:sketchduel_app/core/constants/app_constants.dart';
 import 'package:sketchduel_app/core/theme/app_theme.dart';
 import 'package:sketchduel_app/core/utils/supabase_client.dart';
+import 'package:sketchduel_app/core/widgets/busy_button.dart';
+import 'package:sketchduel_app/core/widgets/page_body.dart';
 import 'package:sketchduel_app/data/datasources/api_datasource.dart';
 import 'package:sketchduel_app/data/models/game_model.dart';
 import 'package:sketchduel_app/data/repositories/game_repository.dart';
@@ -137,13 +139,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         leading: IconButton(
+          tooltip: 'Back to home',
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/home'),
         ),
         title: Text(isCreate ? 'Create Room' : 'Join Room'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
+      body: PageBody(
+        center: true,
         child: isCreate ? _buildCreate() : _buildJoin(),
       ),
     );
@@ -182,14 +185,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     Text(
                       created.roomCode,
                       style: const TextStyle(
-                        fontSize: 40,
+                        fontSize: 36,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.primary,
+                        color: AppTheme.primaryText,
                         letterSpacing: 6,
                       ),
                     ),
                     const SizedBox(width: 12),
                     IconButton(
+                      tooltip: 'Copy code',
                       onPressed: () {
                         Clipboard.setData(
                           ClipboardData(text: created.roomCode),
@@ -236,21 +240,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
           style: TextStyle(color: AppTheme.textSecondary),
         ),
         const SizedBox(height: 40),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _loading ? null : _createRoom,
-            child: _loading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text('Create Room'),
-          ),
+        BusyButton(
+          label: 'Create Room',
+          busy: _loading,
+          onPressed: _createRoom,
         ),
       ],
     );
@@ -290,24 +283,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ),
         ),
         const SizedBox(height: 32),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.secondary,
-            ),
-            onPressed: _loading ? null : _joinRoom,
-            child: _loading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text('Join Room'),
-          ),
+        BusyButton(
+          label: 'Join Room',
+          busy: _loading,
+          color: AppTheme.secondary,
+          onPressed: _joinRoom,
         ),
       ],
     );

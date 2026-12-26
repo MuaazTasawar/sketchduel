@@ -1,16 +1,20 @@
-# sketchduel_app
+# SketchDuel app
 
-A new Flutter project.
+The Flutter client (web, Android, iOS) of [SketchDuel](../README.md).
 
-## Getting Started
+```powershell
+flutter pub get
+flutter run -d chrome --dart-define-from-file=env.json         # your Supabase project
+flutter run -d chrome --dart-define-from-file=env.local.json   # the local Docker stack
+flutter analyze
+flutter test
+```
 
-This project is a starting point for a Flutter application.
+| Folder | What is in it |
+|---|---|
+| `lib/core/` | Configuration, theme, shared widgets, the Supabase session |
+| `lib/data/` | API client, models, repositories. Screens never call HTTP directly. |
+| `lib/features/` | One folder per feature: `auth`, `home`, `game`, `history`, `leaderboard` |
+| `test/` | Models, API client, clock, drawing canvas and screens |
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Configuration, release builds and signing are described in the main README.

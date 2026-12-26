@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sketchduel_app/core/utils/count_of.dart';
 import 'package:sketchduel_app/data/models/game_model.dart';
 import 'package:sketchduel_app/data/models/user_model.dart';
 import 'package:sketchduel_app/features/game/game_clock.dart';
@@ -6,6 +7,12 @@ import 'package:sketchduel_app/features/game/game_clock.dart';
 import 'fixtures.dart';
 
 void main() {
+  test('counts read naturally', () {
+    expect(countOf(0, 'win'), '0 wins');
+    expect(countOf(1, 'win'), '1 win');
+    expect(countOf(2, 'game'), '2 games');
+  });
+
   group('CreatedRoom', () {
     test('parses the create-room answer', () {
       final room = CreatedRoom.fromJson(asMap(createRoomJson));

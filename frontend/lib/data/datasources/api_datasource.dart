@@ -33,10 +33,10 @@ class ApiDatasource {
     String? baseUrl,
     TokenProvider? tokenProvider,
     Duration timeout = const Duration(seconds: 20),
-  })  : _client = client ?? _sharedClient,
-        _base = baseUrl ?? AppConstants.baseUrl,
-        _tokenProvider = tokenProvider,
-        _timeout = timeout;
+  }) : _client = client ?? _sharedClient,
+       _base = baseUrl ?? AppConstants.baseUrl,
+       _tokenProvider = tokenProvider,
+       _timeout = timeout;
 
   static final http.Client _sharedClient = http.Client();
 
@@ -63,6 +63,10 @@ class ApiDatasource {
       throw const ApiException(200, 'The server sent an unexpected answer.');
     }
     return Map<String, dynamic>.from(data);
+  }
+
+  Future<void> delete(String endpoint, {Duration? timeout}) async {
+    await _send('DELETE', endpoint, timeout: timeout);
   }
 
   Future<dynamic> _send(
@@ -96,18 +100,20 @@ class ApiDatasource {
     final token = await _tokenProvider?.call(forceRefresh: forceRefresh);
     final headers = <String, String>{
       'Accept': 'application/json',
-      if (method != 'GET') 'Content-Type': 'application/json',
+      if (method == 'POST') 'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
 
     try {
-      final Future<http.Response> pending = method == 'GET'
-          ? _client.get(uri, headers: headers)
-          : _client.post(
-              uri,
-              headers: headers,
-              body: jsonEncode(body ?? <String, dynamic>{}),
-            );
+      final Future<http.Response> pending = switch (method) {
+        'GET' => _client.get(uri, headers: headers),
+        'DELETE' => _client.delete(uri, headers: headers),
+        _ => _client.post(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? <String, dynamic>{}),
+        ),
+      };
       return await pending.timeout(timeout ?? _timeout);
     } on TimeoutException {
       throw const ApiException(
@@ -124,6 +130,7 @@ class ApiDatasource {
 
   dynamic _decode(http.Response response) {
     final status = response.statusCode;
+    if (status == 204) return null; // success, nothing to say
 
     dynamic parsed;
     if (response.body.isNotEmpty) {
@@ -160,7 +167,9 @@ class ApiDatasource {
           if (item is Map && item['msg'] != null) {
             final loc = item['loc'];
             final field = (loc is List && loc.isNotEmpty) ? '${loc.last}' : '';
-            parts.add(field.isEmpty ? '${item['msg']}' : '$field: ${item['msg']}');
+            parts.add(
+              field.isEmpty ? '${item['msg']}' : '$field: ${item['msg']}',
+            );
           }
         }
         if (parts.isNotEmpty) return parts.join('\n');

@@ -362,25 +362,14 @@ void main() {
       expect(history.first.opponentUsername, 'bob');
     });
 
-    test(
-      'getLeaderboard returns the raw rows the leaderboard screen reads',
-      () async {
-        final rows = await repo().getLeaderboard();
-        expect(log.last, startsWith('GET /api/v1/leaderboard/top?limit=20'));
-        expect(rows.length, 2);
-        final first = rows.first as Map;
-        for (final key in [
-          'rank',
-          'username',
-          'total_wins',
-          'total_games',
-          'win_rate',
-          'best_score',
-        ]) {
-          expect(first.containsKey(key), isTrue, reason: key);
-        }
-      },
-    );
+    test('getLeaderboard parses every row', () async {
+      final rows = await repo().getLeaderboard();
+      expect(log.last, startsWith('GET /api/v1/leaderboard/top?limit=20'));
+      expect(rows.map((r) => r.rank), [1, 2]);
+      expect(rows.first.username, 'alice');
+      expect(rows.first.totalGames, 1);
+      expect(rows.first.winRate, 100);
+    });
 
     test('getProfile reads a public profile', () async {
       final profile = await repo().getProfile('u-1');

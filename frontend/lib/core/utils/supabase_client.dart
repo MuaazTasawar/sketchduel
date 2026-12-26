@@ -53,8 +53,8 @@ class SupabaseClientHelper {
 
   /// Realtime: get nudged when a game room row changes.
   ///
-  /// Treat the payload only as a signal and re-read the room through the API: the API hides the
-  /// opponent's score until the match is over, the raw row does not.
+  /// Treat the payload only as a signal and re-read the room through the API, which also finishes
+  /// a match whose deadline has passed.
   static RealtimeChannel listenToRoom(
     String roomId,
     void Function(Map<String, dynamic>) onUpdate,

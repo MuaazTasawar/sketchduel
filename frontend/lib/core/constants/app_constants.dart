@@ -11,8 +11,9 @@ class AppConstants {
   );
 
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String supabaseAnonKey =
-      String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String supabaseAnonKey = String.fromEnvironment(
+    'SUPABASE_ANON_KEY',
+  );
 
   /// True when the Supabase values were provided at build/run time.
   static bool get isConfigured =>
@@ -33,4 +34,6 @@ class AppConstants {
   static const String historyEndpoint = '/game/history';
   static const String leaderboardEndpoint = '/leaderboard/top';
   static const String profileEndpoint = '/auth/profile';
+  static const String registerEndpoint = '/auth/register';
+  static const String accountEndpoint = '/auth/me';
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   static const Color primary = Color(0xFF6C63FF);
+
+  /// [primary] as text on the dark background: light enough to read (WCAG AA).
+  static const Color primaryText = Color(0xFF9D97FF);
   static const Color secondary = Color(0xFFFF6584);
   static const Color accent = Color(0xFF43E97B);
   static const Color background = Color(0xFF0F0F1A);
@@ -21,9 +23,7 @@ class AppTheme {
         secondary: secondary,
         surface: surface,
       ),
-      textTheme: GoogleFonts.poppinsTextTheme(
-        ThemeData.dark().textTheme,
-      ),
+      fontFamily: 'Poppins',
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
@@ -32,7 +32,9 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
+          // A button's text style replaces the theme's, so it names the font too.
           textStyle: const TextStyle(
+            fontFamily: 'Poppins',
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -41,9 +43,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: cardColor,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

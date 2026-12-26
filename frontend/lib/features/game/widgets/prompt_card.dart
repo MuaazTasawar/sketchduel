@@ -35,16 +35,17 @@ class PromptCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Draw this:',
-                    style: TextStyle(
-                        color: AppTheme.textSecondary, fontSize: 12)),
+                const Text(
+                  'Draw this:',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   prompt.toUpperCase(),
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
+                    color: AppTheme.primaryText,
                     letterSpacing: 1.5,
                   ),
                 ),
@@ -54,20 +55,23 @@ class PromptCard extends StatelessWidget {
           Column(
             children: [
               Text(
-                '$secondsLeft',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: _timerColor,
-                ),
-              ).animate(key: ValueKey(secondsLeft)).scale(
+                    '$secondsLeft',
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      color: _timerColor,
+                    ),
+                  )
+                  .animate(key: ValueKey(secondsLeft))
+                  .scale(
                     begin: const Offset(1.2, 1.2),
                     end: const Offset(1.0, 1.0),
                     duration: 200.ms,
                   ),
-              const Text('sec',
-                  style: TextStyle(
-                      color: AppTheme.textSecondary, fontSize: 11)),
+              const Text(
+                'sec',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 11),
+              ),
             ],
           ),
         ],
