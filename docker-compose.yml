@@ -68,7 +68,7 @@ services:
       auth: { condition: service_healthy }   # creates auth.users, which profiles refers to
 
   rest:
-    image: postgrest/postgrest:v14.18
+    image: postgrest/postgrest:v18.0
     depends_on:
       migrate: { condition: service_completed_successfully }
     environment:
